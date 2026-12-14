@@ -13,6 +13,79 @@ export function cleanScannedText(raw: string): string {
     .trim()
 }
 
+export type Layout = 'parrafos' | 'renglones'
+
+// ¿Es texto corrido (libro, carta, artículo) o un papel donde cada renglón importa (ticket, recibo)?
+export function guessLayout(raw: string): Layout {
+  const lines = cleanScannedText(raw).split('\n').filter(Boolean)
+  if (lines.length < 4) return 'renglones'
+  const lens = lines.map((l) => l.length).sort((x, y) => x - y)
+  const median = lens[lens.length >> 1]
+  const money = lines.filter((l) => /\$\s?\d|\d[.,]\d{2}\b/.test(l)).length
+  return median >= 35 && money / lines.length < 0.2 ? 'parrafos' : 'renglones'
+}
+
+const ENDS_SENTENCE = /[.!?…:»"”)]$/
+const letters = (l: string) => l.match(/\p{L}/gu)?.length ?? 0
+const isPageNumber = (l: string) => /^\d{1,4}$/.test(l)
+
+// Une los renglones impresos en párrafos: quita los guiones de corte de palabra ("re- / fugio"),
+// ignora las líneas en blanco que mete el OCR a la mitad de un párrafo (página curva) y respeta
+// diálogos, listas, títulos en mayúsculas, renglones que terminan en ":" y renglones cortos
+// (que casi siempre cierran un párrafo, como "Atentamente").
+export function reflowParagraphs(raw: string): string {
+  const lines = cleanScannedText(raw).split('\n')
+  const junk = (l: string | undefined) => l !== undefined && (l === '' || (!isPageNumber(l) && letters(l) < 3))
+  while (junk(lines[0])) lines.shift()
+  while (junk(lines[lines.length - 1])) lines.pop()
+  const full = lines.filter(Boolean).map((l) => l.length).sort((x, y) => x - y)
+  const wide = full[Math.floor(full.length * 0.9)] ?? 0
+  const isList = (l: string) => /^(\d{1,2}[.)]|[•·*●▪-])\s+\S/.test(l)
+  const isUpper = (l: string) => letters(l) >= 3 && l === l.toUpperCase()
+  const opensSentence = (l: string) => /^[\p{Lu}¿¡«"“\d]/u.test(l)
+
+  const paras: string[] = []
+  let cur = ''
+  let prev = ''
+  let gap = false
+  for (const line of lines) {
+    if (!line) { gap = true; continue }
+    if (isPageNumber(line)) {
+      if (cur) paras.push(cur)
+      paras.push(line)
+      cur = ''
+      prev = ''
+      gap = false
+      continue
+    }
+    const dialog = /^[—–]/.test(line)
+    const newParagraph = !cur
+      || isList(line)
+      || (isList(prev) && opensSentence(line))
+      || /:$/.test(prev)
+      || (isUpper(prev) !== isUpper(line) && letters(line) >= 3)
+      || (dialog && (!/^[—–]\s*\p{Ll}/u.test(line) || ENDS_SENTENCE.test(cur)))
+      || (opensSentence(line) && prev.length < wide * 0.6 && !(isUpper(prev) && isUpper(line)))
+      || (gap && ENDS_SENTENCE.test(cur) && opensSentence(line))
+    if (newParagraph) {
+      if (cur) paras.push(cur)
+      cur = line
+    } else if (/\p{L}[-‐¬]$/u.test(cur) && /^\p{Ll}/u.test(line)) {
+      cur = cur.slice(0, -1) + line
+    } else {
+      cur += ' ' + line
+    }
+    prev = line
+    gap = false
+  }
+  if (cur) paras.push(cur)
+  return paras.map((p) => p.replace(/^[^\p{L}\p{N}¿¡«"“—–-]+/u, '')).filter(Boolean).join('\n\n')
+}
+
+export function textForLayout(raw: string, layout: Layout): string {
+  return layout === 'parrafos' ? reflowParagraphs(raw) : cleanScannedText(raw)
+}
+
 export function fileName(title: string, ext: string): string {
   const base = title.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w -]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Documento'
   return `IntelliScan - ${base}.${ext}`
@@ -42,17 +115,16 @@ export async function buildWord(text: string, title: string): Promise<Blob> {
   return Packer.toBlob(doc)
 }
 
-// Las fuentes estándar del PDF solo traen caracteres latinos (acentos, ñ, ¿ y ¡ sí entran);
-// lo demás se cambia por su equivalente simple para que no salgan símbolos raros.
+// Las fuentes estándar del PDF usan la codificación WinAnsi: acentos, ñ, ¿ ¡, la raya de diálogo (—),
+// comillas “ ” ‘ ’ « », puntos suspensivos y € sí entran. Lo demás se cambia por su equivalente simple.
+const WIN_ANSI_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ'
 function pdfSafe(text: string): string {
   return text
-    .replace(/[‘’‚′]/g, "'")
-    .replace(/[“”„″]/g, '"')
-    .replace(/[‐-―−]/g, '-')
-    .replace(/…/g, '...')
-    .replace(/[•·●▪]/g, '-')
-    .replace(/€/g, 'EUR')
-    .replace(/[^\n\x20-\x7E\xA0-\xFF]/g, '')
+    .replace(/[′]/g, "'")
+    .replace(/[″]/g, '"')
+    .replace(/[‐‑−]/g, '-')
+    .replace(/[●▪]/g, '•')
+    .replace(/[\s\S]/g, (ch) => (ch === '\n' || (ch >= ' ' && ch <= '~') || (ch >= '\u00a0' && ch <= '\u00ff') || WIN_ANSI_EXTRA.includes(ch) ? ch : ''))
 }
 
 export async function buildPdf(text: string, title: string): Promise<Blob> {

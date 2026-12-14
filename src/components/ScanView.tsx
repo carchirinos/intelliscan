@@ -258,7 +258,7 @@ function DigitizeView({ initial, preview, rawText, onDone }: { initial: Analysis
   const [describe, setDescribe] = useState(false)
 
   return (
-    <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-[1fr_1.4fr]">
+    <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-[1fr_2fr]">
       <PhotoCard preview={preview} />
 
       <div className="card rise space-y-5 p-5 sm:p-7">
@@ -282,7 +282,7 @@ function DigitizeView({ initial, preview, rawText, onDone }: { initial: Analysis
           </div>
         )}
 
-        <ExportPanel rawText={rawText} title={a.title || KIND_LABEL[a.kind]} startOpen />
+        <ExportPanel rawText={rawText} title={a.title || KIND_LABEL[a.kind]} startOpen large />
 
         <button className="btn-ghost w-full" onClick={() => { stopSpeaking(); onDone() }} disabled={busyAI}><RotateCcw className="size-5" /> Digitalizar otro</button>
       </div>

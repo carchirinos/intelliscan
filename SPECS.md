@@ -67,6 +67,7 @@ Los dos comparten la lectura:
 1. La persona toma una foto (`capture="environment"`), sube una imagen o usa uno de los 3 papeles de ejemplo ([public/ejemplos/](public/ejemplos/)).
 2. Se valida que sea imagen y pese 15 MB o menos.
 3. La imagen se lleva a 2000 px por el lado largo (se amplía si es chica) y se **binariza localmente** con el método de Sauvola (ventana de 1/25 del ancho, k = 0.2), que separa letra y fondo zona por zona y compensa sombras y papel grisáceo ([src/lib/ocr.ts](src/lib/ocr.ts)). Con una foto real de una página de libro, esto subió el acierto de cerca de 20% a cerca de 95% de las palabras; los papeles de ejemplo también mejoraron (los precios quedan en su renglón).
+   - **Segunda lectura:** si la confianza de Tesseract sale menor a 85, se vuelve a leer con la foto suavizada 1.5 px antes de binarizar (une los puntos de los tickets térmicos de matriz) y se queda la lectura con más confianza. En un ticket real subió de ~68% a ~74% de palabras y el total salió bien; con texto limpio no se activa.
 4. Tesseract.js (modelo `spa`, solo LSTM) lee el texto. El motor se descarga de jsDelivr la primera vez.
 5. Si se leen menos de 15 caracteres, se pide otra foto.
 6. El texto pasa por el motor de análisis (sección 6) y se abre la pantalla del servicio elegido.
@@ -198,7 +199,9 @@ Corre completo en el dispositivo. El punto de entrada es `analyzeText(raw)`:
 ## 7. Convertir a documento ([src/lib/exportDoc.ts](src/lib/exportDoc.ts))
 
 - Es el componente `ExportPanel` ([src/components/ExportPanel.tsx](src/components/ExportPanel.tsx)). En **Digitalizar** aparece abierto; en **Entender un papel**, el botón **Revisar el texto y descargar** abre un cuadro editable con el texto leído (limpio de espacios sobrantes). **El archivo lleva exactamente lo que diga ese cuadro**, y "Volver al texto original" deshace las correcciones.
-- **Formato:** Word (`.docx`, Calibri 12) o PDF (tamaño carta, Helvetica 12, varias páginas si hace falta). El archivo lleva solo el texto, sin la explicación ni la IA.
+- **Acomodo del texto** (`guessLayout`, `reflowParagraphs`): si el texto es corrido (renglones de 35 caracteres o más y casi sin montos, como un libro, una carta o un aviso), se acomoda en **párrafos**: une los renglones impresos, quita los guiones de corte de palabra, ignora las líneas en blanco que mete el OCR en páginas curvas, y respeta diálogos con raya, listas, títulos en mayúsculas, renglones que terminan en ":" y renglones cortos que cierran párrafo. Tickets y recibos se quedan **renglón por renglón**. La persona puede cambiarlo con el selector **Párrafos / Renglones de la foto**; si ya corrigió el texto, se le pide confirmar.
+- **Pantalla completa:** el cuadro de texto se puede abrir en toda la pantalla (se dibuja con un portal en `document.body`, porque la animación de la tarjeta encierra a los elementos `fixed`). En Digitalizar el cuadro mide al menos 60% del alto de la pantalla.
+- **Formato:** Word (`.docx`, Calibri 12) o PDF (tamaño carta, Helvetica 12, varias páginas si hace falta). El PDF conserva la raya de diálogo, las comillas y los demás signos de la codificación WinAnsi. El archivo lleva solo el texto, sin la explicación ni la IA.
 - **Descargar** guarda el archivo. **Compartir** abre el menú del sistema (Web Share API) para mandarlo a Google Drive, WhatsApp o correo. El botón solo aparece si el navegador tiene ese menú.
 - **Casos especiales de Compartir:**
   - Si el navegador no acepta ese tipo de archivo (Chrome en Android no comparte `.docx`), se descarga y se muestra un aviso.

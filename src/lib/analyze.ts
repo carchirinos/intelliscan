@@ -129,6 +129,9 @@ function extractAmount(lines: string[], kind: Kind): number | null {
       else if (/\btotal\b/.test(ctx)) score += 4
       if (/cuota|cooperacion|colegiatura|aportacion|costo/.test(ctx)) score += 4
       if (/importe|saldo|monto|pagar/.test(ctx)) score += 2
+      // "Total $" sin número y el número en el renglón de abajo (pasa mucho en tickets).
+      const prev = norm(lines[i - 1] ?? '')
+      if (!/\d/.test(prev) && /\btotal\b/.test(prev) && !/subtotal/.test(prev)) score += 4
       if (/cambio|efectivo|iva|descuento|ahorro/.test(ctx)) score -= 3
       candidates.push({ value, score })
     }
@@ -218,6 +221,13 @@ const ISSUERS: [RegExp, string][] = [
 
 function extractIssuer(lines: string[], n: string): string | null {
   for (const [re, name] of ISSUERS) if (re.test(n)) return name
+  // Razón social de una empresa ("SERVICIOS SHASA, S. DE R.L. DE C.V." → "Shasa").
+  for (const line of lines.slice(0, 8)) {
+    const m = line.match(/^[^\p{L}]*([\p{L}][\p{L}\s.&]{2,40}?)[\s,]+S\.?\s?(?:A|D[EÉ]\s?R\.?\s?L)\b/iu)
+    if (!m) continue
+    const name = m[1].replace(/^(servicios|comercializadora|operadora|grupo|tiendas|distribuidora|cadena comercial)\s+/i, '').replace(/[\s.]+$/, '')
+    if (name.replace(/[^\p{L}]/gu, '').length >= 3) return name.replace(/\s+/g, ' ').replace(/\b(\p{L})(\p{L}*)/gu, (_, a: string, b: string) => a.toUpperCase() + b.toLowerCase())
+  }
   for (const line of lines.slice(0, 4)) {
     const clean = line.replace(/[^\p{L}\s.&]/gu, '').trim()
     const letters = clean.replace(/[^\p{L}]/gu, '')
