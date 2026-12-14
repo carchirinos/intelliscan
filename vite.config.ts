@@ -19,7 +19,7 @@ function contentSecurityPolicy(): Plugin {
     `connect-src 'self' ${backendOrigin} https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com`,
     "img-src 'self' blob: data:",
     "style-src 'self' 'unsafe-inline'",
-    "font-src 'self'",
+    "font-src 'self' data:",
     "media-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",

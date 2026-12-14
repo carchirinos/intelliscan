@@ -31,3 +31,6 @@ dist-ssr
 .env.*
 /.amplify/
 *.traineddata
+
+# Notas privadas de la entrega
+/ENTREGA.md
