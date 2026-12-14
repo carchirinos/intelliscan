@@ -103,6 +103,8 @@ aws amplifygen3 deploy -e production    # producción
 
 ## Estructura
 
+Para ampliar el proyecto, lee [SPECS.md](SPECS.md): reglas que no se deben romper, cómo funciona por dentro y cómo agregarle cosas.
+
 ```
 src/lib/analyze.ts   Motor de análisis en español (clasificación, montos, fechas, datos sensibles, explicación)
 src/lib/ocr.ts       OCR en el dispositivo con Tesseract
