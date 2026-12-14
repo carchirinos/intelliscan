@@ -327,11 +327,10 @@ function explain(kind: Kind, a: Pick<Analysis, 'issuer' | 'amount' | 'dueDate' |
       break
     }
     default: {
-      title = a.issuer ? `Documento de ${a.issuer}` : 'Documento'
-      parts.push('No pude saber con seguridad qué tipo de papel es, pero esto es lo que encontré.')
-      if (amt) parts.push(`Aparece un monto de ${amt}.`)
-      if (due) parts.push(`Aparece la fecha ${due}.`)
-      actions.push('Revisar el documento con calma')
+      const d = describeLines(lines, n, a)
+      title = d.title
+      parts.push(d.summary)
+      actions.push(...d.actions)
     }
   }
   return { title: title.slice(0, 120), summary: parts.join(' '), actions: actions.slice(0, 6) }
@@ -373,9 +372,13 @@ export function rebuildSummary(a: Analysis): Analysis {
 export function describeDocument(raw: string, a: Analysis): Pick<Analysis, 'title' | 'summary' | 'actions'> {
   if (a.kind !== 'otro') return { title: a.title, summary: a.summary, actions: a.actions }
   const text = maskSensitive(raw)
-  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
-  const n = norm(text)
-  const words = text.match(/\p{L}+/gu)?.length ?? 0
+  return describeLines(text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean), norm(text), a)
+}
+
+// Describe un texto que no es un papel conocido. La usan los dos servicios: Digitalizar (con el
+// texto completo) y Entender un papel (con el extracto), para no decir solo "no sé qué es".
+function describeLines(lines: string[], n: string, a: Pick<Analysis, 'issuer' | 'amount' | 'dueDate'>) {
+  const words = lines.join(' ').match(/\p{L}+/gu)?.length ?? 0
   const dialog = lines.filter((l) => /^[—–]\s*\S/.test(l)).length // raya de diálogo, no guion de lista
   const listItems = lines.filter((l) => /^(\d{1,2}[.)]|[•·*●▪-])\s+\S/.test(l)).length
   const pageAt = (l: string | undefined) => (l && /^\d{1,4}$/.test(l) ? l : null)

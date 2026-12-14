@@ -34,7 +34,9 @@ type Stage =
 
 export function ScanView({ onSaved }: { onSaved: () => void }) {
   const [stage, setStage] = useState<Stage>({ name: 'idle' })
-  const [mode, setMode] = useState<Mode>('entender')
+  // Recuerda el último servicio elegido, para que una recarga no regrese a "Entender".
+  const [mode, setMode] = useState<Mode>(() => (localStorage.getItem('intelliscan:modo') === 'digitalizar' ? 'digitalizar' : 'entender'))
+  useEffect(() => { localStorage.setItem('intelliscan:modo', mode) }, [mode])
   const [error, setError] = useState('')
   const cameraRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
