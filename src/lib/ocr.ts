@@ -12,6 +12,16 @@ const TARGET_SIDE = 2000
 const RETRY_BELOW = 85
 const SOFTEN_PX = 1.5
 
+// ¿El texto dice "Total" con un monto legible en ese renglón o en el siguiente?
+function totalIsReadable(text: string): boolean {
+  const lines = text.split('\n')
+  return lines.some((l, i) => /\btotal\b/i.test(l) && !/subtotal/i.test(l) && /\d[.,]\d{2}\b/.test(l + ' ' + (lines[i + 1] ?? '')))
+}
+
+function saysTotal(text: string): boolean {
+  return text.split('\n').some((l) => /\btotal\b/i.test(l) && !/subtotal/i.test(l))
+}
+
 export function validateImage(file: File): string | null {
   if (!file.type.startsWith('image/')) return 'Ese archivo no es una imagen. Usa una foto (JPG, PNG o HEIC).'
   if (file.size > MAX_IMAGE_BYTES) return 'La foto pesa más de 15 MB. Toma otra o usa una más ligera.'
@@ -88,10 +98,13 @@ export async function readText(file: Blob, onProgress: (pct: number, label: stri
   })
   try {
     let { data } = await worker.recognize(canvas)
-    if (data.confidence < RETRY_BELOW) {
+    // También se relee un ticket o recibo cuyo total salió ilegible, aunque la confianza general sea alta.
+    if (data.confidence < RETRY_BELOW || (saysTotal(data.text) && !totalIsReadable(data.text))) {
       retry = true
       const second = (await worker.recognize(await prepare(file, SOFTEN_PX))).data
-      if (second.confidence > data.confidence) data = second
+      const a = totalIsReadable(data.text), b = totalIsReadable(second.text)
+      if (b && !a) data = second
+      else if (a === b && second.confidence > data.confidence) data = second
     }
     onProgress(100, 'Listo')
     return data.text

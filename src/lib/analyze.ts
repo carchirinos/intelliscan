@@ -129,9 +129,12 @@ function extractAmount(lines: string[], kind: Kind): number | null {
       else if (/\btotal\b/.test(ctx)) score += 4
       if (/cuota|cooperacion|colegiatura|aportacion|costo/.test(ctx)) score += 4
       if (/importe|saldo|monto|pagar/.test(ctx)) score += 2
-      // "Total $" sin número y el número en el renglón de abajo (pasa mucho en tickets).
+      // "Total $" sin monto legible y el número en el renglón de abajo (pasa mucho en tickets).
       const prev = norm(lines[i - 1] ?? '')
-      if (!/\d/.test(prev) && /\btotal\b/.test(prev) && !/subtotal/.test(prev)) score += 4
+      const prevHasMoney = /\d[.,]\d{2}\b/.test(prev)
+      if (!prevHasMoney && /\btotal\b/.test(prev) && !/subtotal/.test(prev)) score += 4
+      // Renglón de números debajo del encabezado "IVA% Valor Neto IVA Importe": no es el total.
+      if (!prevHasMoney && /\biva\b|valor neto/.test(prev)) score -= 3
       if (/cambio|efectivo|iva|descuento|ahorro/.test(ctx)) score -= 3
       candidates.push({ value, score })
     }
@@ -139,6 +142,8 @@ function extractAmount(lines: string[], kind: Kind): number | null {
   if (!candidates.length) return null
   candidates.sort((a, b) => b.score - a.score || b.value - a.value)
   if (candidates[0].score < 2 && kind !== 'ticket' && kind !== 'servicio') return null
+  // Solo quedan números del IVA, cambio o descuentos: mejor dejar el monto vacío que poner uno equivocado.
+  if (candidates[0].score < 0) return null
   return candidates[0].value
 }
 
