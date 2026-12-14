@@ -83,7 +83,9 @@ Los dos comparten la lectura:
 ### 3.4 Digitalizar a Word o PDF
 
 - Muestra la foto (en computadora), el título detectado y, ya abierto, el cuadro para **revisar y corregir el texto**, con formato Word o PDF y los botones **Descargar** y **Compartir** (sección 7).
-- **¿Qué es este documento? Ver descripción** (opcional): muestra la explicación del motor de reglas, con **Escuchar** y el botón de **IA en el dispositivo** para reescribirla.
+- **¿Qué es este documento? Ver descripción** (opcional), con **Escuchar** y el botón de **IA en el dispositivo**:
+  - Si es un papel que el motor reconoce (recibo, ticket, aviso, carta del banco, receta), muestra su explicación de siempre, y la IA la reescribe.
+  - Si no (la página de un libro, una carta, una lista, apuntes), `describeDocument()` describe el texto: qué parece, cuántas palabras tiene, el número de página si lo trae, cómo empieza, y montos o fechas si aparecen. La IA hace un resumen de 2 o 3 oraciones de qué trata (`describeWithAI()`), con el texto ya oculto.
 - No guarda nada en la base de datos. **Digitalizar otro** regresa al inicio con este servicio elegido.
 
 ### 3.5 Pendientes
@@ -212,7 +214,8 @@ Corre completo en el dispositivo. El punto de entrada es `analyzeText(raw)`:
 
 - **Modelo:** `Qwen2.5-1.5B-Instruct-q4f16_1-MLC` con WebLLM. Necesita WebGPU. La primera vez descarga cerca de 1 GB, que el navegador guarda; en modo incógnito no hay espacio y se muestra un aviso.
 - **Se probó el modelo de 0.5B para celular y se descartó porque inventaba datos.** El de 1.5B es el mínimo confiable, en todos los dispositivos.
-- La IA **solo reescribe** la explicación del motor de reglas; no lee el papel por su cuenta. Recibe los datos y la explicación base.
+- En **Entender un papel**, la IA **solo reescribe** la explicación del motor de reglas; recibe los datos y la explicación base (`explainWithAI`).
+- En **Digitalizar**, con documentos que no son papeles conocidos, la IA **resume el texto** (los primeros 1800 caracteres, con datos sensibles ocultos) en 2 o 3 oraciones (`describeWithAI`). Pasa por la misma validación.
 - **Validación** (`clean`): quita formato Markdown, corta en la última oración completa, exige al menos 30 caracteres y 95 palabras como máximo, rechaza respuestas que mencionen sus propias instrucciones y **rechaza cualquier número que no esté en los datos reales**.
 - Primero intenta con temperatura 0 y, si no pasa la validación, una vez más con 0.5. Si tampoco pasa, se queda la explicación original y la app lo dice.
 - Un documento explicado con IA se guarda con `ai_explained = true` y se muestra con ✨.

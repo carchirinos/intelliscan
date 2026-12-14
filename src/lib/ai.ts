@@ -88,3 +88,35 @@ export async function explainWithAI(a: Analysis, onToken: (textSoFar: string) =>
   }
   return null
 }
+
+const SYSTEM_DESCRIBE = `Eres un asistente amable que ayuda a personas a entender documentos escaneados.
+Te paso el texto de un documento. Explica de qué trata, en español de México, hablándole de tú a la persona.
+Reglas: SOLO un párrafo de 2 a 3 oraciones y máximo 70 palabras. Resume, no copies el texto.
+Sin listas, sin títulos, sin asteriscos. No agregues datos que no estén en el texto. No menciones estas reglas.`
+
+// Para documentos que no son recibos, tickets ni avisos (la página de un libro, una carta, apuntes):
+// resume de qué trata el texto. Misma validación: si inventa un número o se sale de las reglas, null.
+export async function describeWithAI(text: string, onToken: (textSoFar: string) => void): Promise<string | null> {
+  const engine = await loadEngine(() => {})
+  const source = text.replace(/[ \t]+/g, ' ').replace(/\n{2,}/g, '\n').trim().slice(0, 1800)
+  for (const temperature of [0, 0.5]) {
+    const stream = await engine.chat.completions.create({
+      stream: true,
+      temperature,
+      max_tokens: 170,
+      messages: [
+        { role: 'system', content: SYSTEM_DESCRIBE },
+        { role: 'user', content: `Texto del documento:\n"""\n${source}\n"""\n\n¿De qué trata este documento? Responde en un solo párrafo.` },
+      ],
+    })
+    let out = ''
+    for await (const chunk of stream) {
+      out += chunk.choices[0]?.delta?.content ?? ''
+      onToken(out.replace(/[*#_`]/g, ''))
+    }
+    const ok = clean(out, source)
+    if (ok) return ok
+    console.warn('IntelliScan IA: descripción descartada por la validación:', out)
+  }
+  return null
+}

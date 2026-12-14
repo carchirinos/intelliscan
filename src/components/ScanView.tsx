@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Camera, ChevronDown, FileText, ImageUp, RotateCcw, Save, ScanSearch, ShieldCheck, Sparkles } from 'lucide-react'
-import { analyzeText, KIND_LABEL, rebuildSummary, type Analysis, type Kind } from '../lib/analyze'
+import { analyzeText, describeDocument, KIND_LABEL, maskSensitive, rebuildSummary, type Analysis, type Kind } from '../lib/analyze'
 import { readText, validateImage } from '../lib/ocr'
 import { stopSpeaking } from '../lib/speech'
 import { backend, friendlyError } from '../lib/backend'
@@ -249,8 +249,10 @@ function ResultEditor({ initial, preview, rawText, onDone }: { initial: Analysis
 // Servicio "Digitalizar a Word o PDF": el texto leído, listo para revisar y convertir,
 // y si la persona quiere, una descripción del documento (con IA en el dispositivo).
 function DigitizeView({ initial, preview, rawText, onDone }: { initial: Analysis; preview: string; rawText: string; onDone: () => void }) {
-  const [a, setA] = useState(initial)
-  const { ai, aiUsed, aiError, busyAI, runAI } = useAIExplain(a, setA)
+  const [a, setA] = useState(() => ({ ...initial, ...describeDocument(rawText, initial) }))
+  // Si no es un papel conocido, la IA resume el texto (con datos sensibles ya ocultos).
+  const [describeText] = useState(() => (initial.kind === 'otro' ? maskSensitive(rawText) : undefined))
+  const { ai, aiUsed, aiError, busyAI, runAI } = useAIExplain(a, setA, describeText)
   const [describe, setDescribe] = useState(false)
 
   return (
@@ -272,7 +274,7 @@ function DigitizeView({ initial, preview, rawText, onDone }: { initial: Analysis
           </button>
         ) : (
           <div className="space-y-3">
-            <ExplanationBox a={a} aiUsed={aiUsed} writing={ai.state === 'writing'} heading="Descripción del documento" />
+            <ExplanationBox a={a} aiUsed={aiUsed} writing={ai.state === 'writing'} heading="Descripción del documento" aiHeading="✨ Descripción con IA" />
             <AIButton ai={ai} onRun={() => void runAI()} />
             {aiError && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">{aiError}</p>}
           </div>

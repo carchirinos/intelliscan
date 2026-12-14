@@ -1,14 +1,15 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { CheckCircle2, Loader2, Sparkles, Square, Volume2 } from 'lucide-react'
 import type { Analysis } from '../lib/analyze'
-import { aiSupported, AI_SIZE_LABEL, explainWithAI, loadEngine } from '../lib/ai'
+import { aiSupported, AI_SIZE_LABEL, describeWithAI, explainWithAI, loadEngine } from '../lib/ai'
 import { canSpeak, speak, stopSpeaking } from '../lib/speech'
 import { Progress } from './ui'
 
 export interface AIState { supported: boolean; state: 'idle' | 'loading' | 'writing' | 'done'; pct: number; label: string }
 
 // IA en el dispositivo para reescribir la explicación. Si no pasa la validación se queda la original.
-export function useAIExplain(a: Analysis, setA: Dispatch<SetStateAction<Analysis>>) {
+// Con describeText (documentos que no son recibos ni avisos), la IA resume ese texto en lugar de reescribir.
+export function useAIExplain(a: Analysis, setA: Dispatch<SetStateAction<Analysis>>, describeText?: string) {
   const [ai, setAi] = useState<AIState>({ supported: false, state: 'idle', pct: 0, label: '' })
   const [aiUsed, setAiUsed] = useState(false)
   const [aiError, setAiError] = useState('')
@@ -22,7 +23,8 @@ export function useAIExplain(a: Analysis, setA: Dispatch<SetStateAction<Analysis
       await loadEngine((pct, label) => setAi((x) => ({ ...x, pct, label })))
       setAi((x) => ({ ...x, state: 'writing' }))
       const original = a.summary
-      const text = await explainWithAI(a, (t) => setA((prev) => ({ ...prev, summary: t })))
+      const onToken = (t: string) => setA((prev) => ({ ...prev, summary: t }))
+      const text = describeText ? await describeWithAI(describeText, onToken) : await explainWithAI(a, onToken)
       if (text) {
         setA((prev) => ({ ...prev, summary: text }))
         setAiUsed(true)
@@ -30,7 +32,9 @@ export function useAIExplain(a: Analysis, setA: Dispatch<SetStateAction<Analysis
       } else {
         setA((prev) => ({ ...prev, summary: original }))
         setAi((x) => ({ ...x, state: 'idle' }))
-        setAiError('La IA no logró mejorar esta explicación sin cambiar datos, así que dejamos la original, que es exacta.')
+        setAiError(describeText
+          ? 'La IA no logró una descripción confiable de este texto, así que dejamos la original.'
+          : 'La IA no logró mejorar esta explicación sin cambiar datos, así que dejamos la original, que es exacta.')
       }
     } catch (e) {
       console.error('IntelliScan IA:', e)
@@ -46,7 +50,7 @@ export function useAIExplain(a: Analysis, setA: Dispatch<SetStateAction<Analysis
   return { ai, aiUsed, aiError, busyAI, runAI }
 }
 
-export function ExplanationBox({ a, aiUsed, writing, heading = 'Lo que dice este papel' }: { a: Analysis; aiUsed: boolean; writing: boolean; heading?: string }) {
+export function ExplanationBox({ a, aiUsed, writing, heading = 'Lo que dice este papel', aiHeading = '✨ Explicación con IA' }: { a: Analysis; aiUsed: boolean; writing: boolean; heading?: string; aiHeading?: string }) {
   const [speaking, setSpeaking] = useState(false)
 
   useEffect(() => () => stopSpeaking(), [])
@@ -60,7 +64,7 @@ export function ExplanationBox({ a, aiUsed, writing, heading = 'Lo que dice este
   return (
     <div className="rounded-3xl bg-gradient-to-br from-brand-50 to-violet-50 p-5 ring-1 ring-brand-100">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-sm font-bold text-brand-700">{aiUsed ? '✨ Explicación con IA' : heading}</p>
+        <p className="text-sm font-bold text-brand-700">{aiUsed ? aiHeading : heading}</p>
         {canSpeak() && (
           <button onClick={toggleSpeak} className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-brand-700 shadow-sm ring-1 ring-brand-100">
             {speaking ? <><Square className="size-4" /> Detener</> : <><Volume2 className="size-4" /> Escuchar</>}

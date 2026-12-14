@@ -365,3 +365,55 @@ export function rebuildSummary(a: Analysis): Analysis {
   const { title, summary, actions } = explain(a.kind, a, n, lines)
   return { ...a, title, summary, actions, category: spendingCategory(n, a.kind), status: a.kind === 'ticket' ? 'info' : a.dueDate || a.amount ? 'pendiente' : 'info' }
 }
+
+// ---------- Descripción de cualquier documento (servicio Digitalizar) ----------
+
+// Para papeles que el motor reconoce (recibos, tickets, avisos…) usa su explicación de siempre.
+// Para todo lo demás (la página de un libro, una carta, apuntes) describe el texto en sí.
+export function describeDocument(raw: string, a: Analysis): Pick<Analysis, 'title' | 'summary' | 'actions'> {
+  if (a.kind !== 'otro') return { title: a.title, summary: a.summary, actions: a.actions }
+  const text = maskSensitive(raw)
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const n = norm(text)
+  const words = text.match(/\p{L}+/gu)?.length ?? 0
+  const dialog = lines.filter((l) => /^[—–]\s*\S/.test(l)).length // raya de diálogo, no guion de lista
+  const listItems = lines.filter((l) => /^(\d{1,2}[.)]|[•·*●▪-])\s+\S/.test(l)).length
+  const pageAt = (l: string | undefined) => (l && /^\d{1,4}$/.test(l) ? l : null)
+  const page = pageAt(lines[lines.length - 1]) ?? pageAt(lines[0])
+
+  let title: string
+  let what: string
+  if (/(^|\n)\s*(estimad[oa]s?|querid[oa]s?|a quien corresponda)\b/.test(n) || /\b(atentamente|saludos cordiales|sin mas por el momento)\b/.test(n)) {
+    title = 'Carta'
+    what = 'Parece una carta.'
+  } else if (lines.length >= 4 && listItems >= lines.length / 2) {
+    title = 'Lista'
+    what = 'Parece una lista.'
+  } else if (dialog >= 2) {
+    title = page ? `Página ${page} de un libro o relato` : 'Página de un libro o relato'
+    what = 'Parece la página de un libro o de un relato, con diálogos entre personajes.'
+  } else if (words > 80) {
+    title = page ? `Página ${page} de un texto` : 'Documento de texto'
+    what = 'Es un texto corrido, como la página de un libro, un artículo o unos apuntes.'
+  } else {
+    title = a.issuer ? `Documento de ${a.issuer}` : 'Documento de texto'
+    what = 'Es un texto corto.'
+  }
+
+  const parts = [what]
+  const approx = words >= 30 ? Math.round(words / 10) * 10 : words
+  parts.push(`Tiene ${words >= 30 ? 'unas ' : ''}${approx} ${approx === 1 ? 'palabra' : 'palabras'}.`)
+  if (page) parts.push(`Trae el número de página ${page}.`)
+  // Empieza en el primer renglón con texto de verdad (salta basura del borde de la foto).
+  const first = lines.findIndex((l) => (l.match(/\p{L}{2,}/gu)?.length ?? 0) >= 3)
+  const opening = lines.slice(Math.max(0, first)).filter((l) => l !== page).join(' ').replace(/^[^\p{L}\p{N}¿¡«"]+/u, '').split(/\s+/).slice(0, 10).join(' ')
+  if (opening) parts.push(`Empieza así: «${opening.replace(/[.,;:]$/, '')}…».`)
+  if (a.amount != null) parts.push(`Aparece un monto de ${money(a.amount)}.`)
+  if (a.dueDate) parts.push(`Aparece la fecha ${longDate(a.dueDate)}.`)
+
+  return {
+    title: title.slice(0, 120),
+    summary: parts.join(' '),
+    actions: ['Revisa el texto y corrige lo que el lector haya confundido', 'Descárgalo en Word o PDF, o compártelo'],
+  }
+}
