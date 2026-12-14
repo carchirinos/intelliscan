@@ -133,9 +133,13 @@ function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview
       setA((prev) => ({ ...prev, summary: text || prev.summary }))
       setAiUsed(true)
       setAi((x) => ({ ...x, state: 'done' }))
-    } catch {
+    } catch (e) {
+      console.error('IntelliScan IA:', e)
       setAi((x) => ({ ...x, state: 'idle' }))
-      setError('La IA no pudo correr en este dispositivo. La explicación automática sigue disponible.')
+      const quota = e instanceof Error && /quota/i.test(e.name + e.message)
+      setError(quota
+        ? 'Tu navegador no tiene espacio para guardar la IA (pasa en modo incógnito o con poco almacenamiento). La explicación automática sigue disponible.'
+        : 'La IA no pudo correr en este dispositivo. La explicación automática sigue disponible.')
     }
   }
 
@@ -207,9 +211,9 @@ function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview
           busyAI ? (
             ai.state === 'loading' ? <Progress value={ai.pct} label={ai.label} /> : <p className="flex items-center gap-2 text-sm font-medium text-brand-700"><Loader2 className="size-4 animate-spin" /> La IA está escribiendo…</p>
           ) : (
-            <button onClick={() => void runAI()} className="btn w-full bg-slate-900 text-white hover:bg-slate-800">
-              <Sparkles className="size-5 text-amber-300" /> Explicar con IA en mi dispositivo
-              <span className="text-xs font-normal text-slate-300">(la 1.ª vez descarga {AI_SIZE_LABEL()})</span>
+            <button onClick={() => void runAI()} className="btn w-full flex-wrap gap-x-2 gap-y-0.5 bg-slate-900 text-white hover:bg-slate-800">
+              <span className="inline-flex items-center gap-2"><Sparkles className="size-5 text-amber-300" /> Explicar con IA en mi dispositivo</span>
+              <span className="w-full text-xs font-normal text-slate-300 sm:w-auto">La primera vez descarga {AI_SIZE_LABEL()}</span>
             </button>
           )
         )}
