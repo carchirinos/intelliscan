@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { Camera, CheckCircle2, ChevronDown, ImageUp, Loader2, RotateCcw, Save, ShieldCheck, Sparkles, Square, Volume2 } from 'lucide-react'
+import { Camera, CheckCircle2, ChevronDown, Download, FileDown, FileText, ImageUp, PencilLine, Loader2, RotateCcw, Save, Share2, ShieldCheck, Sparkles, Square, Volume2 } from 'lucide-react'
 import { analyzeText, KIND_LABEL, rebuildSummary, type Analysis, type Kind } from '../lib/analyze'
 import { readText, validateImage } from '../lib/ocr'
 import { aiSupported, AI_SIZE_LABEL, explainWithAI, loadEngine } from '../lib/ai'
 import { canSpeak, speak, stopSpeaking } from '../lib/speech'
 import { backend, friendlyError } from '../lib/backend'
+import { buildFile, canShareAtAll, canShareFile, cleanScannedText, downloadFile, preloadExportLibs, type DocFormat } from '../lib/exportDoc'
 import { KindIcon, Progress } from './ui'
 
 const EXAMPLES = [
@@ -13,7 +14,7 @@ const EXAMPLES = [
   { file: '/ejemplos/aviso-escuela.png', label: 'Aviso escolar' },
 ]
 
-type Stage = { name: 'idle' } | { name: 'reading'; preview: string; pct: number; label: string } | { name: 'result'; preview: string; a: Analysis }
+type Stage = { name: 'idle' } | { name: 'reading'; preview: string; pct: number; label: string } | { name: 'result'; preview: string; a: Analysis; raw: string }
 
 export function ScanView({ onSaved }: { onSaved: () => void }) {
   const [stage, setStage] = useState<Stage>({ name: 'idle' })
@@ -34,7 +35,7 @@ export function ScanView({ onSaved }: { onSaved: () => void }) {
         setError('No alcancé a leer texto en la foto. Intenta con más luz, sin sombras y con el papel completo y derecho.')
         return
       }
-      setStage({ name: 'result', preview, a: analyzeText(text) })
+      setStage({ name: 'result', preview, a: analyzeText(text), raw: text })
     } catch {
       setStage({ name: 'idle' })
       setError('No pude leer la foto. Revisa tu internet (la primera vez se descarga el lector) e intenta de nuevo.')
@@ -54,7 +55,7 @@ export function ScanView({ onSaved }: { onSaved: () => void }) {
   }
 
   if (stage.name === 'result') {
-    return <ResultEditor initial={stage.a} preview={stage.preview} onDone={(saved) => { URL.revokeObjectURL(stage.preview); setStage({ name: 'idle' }); if (saved) onSaved() }} />
+    return <ResultEditor initial={stage.a} preview={stage.preview} rawText={stage.raw} onDone={(saved) => { URL.revokeObjectURL(stage.preview); setStage({ name: 'idle' }); if (saved) onSaved() }} />
   }
 
   if (stage.name === 'reading') {
@@ -108,7 +109,7 @@ export function ScanView({ onSaved }: { onSaved: () => void }) {
   )
 }
 
-function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview: string; onDone: (saved: boolean) => void }) {
+function ResultEditor({ initial, preview, rawText, onDone }: { initial: Analysis; preview: string; rawText: string; onDone: (saved: boolean) => void }) {
   const [a, setA] = useState(initial)
   const [speaking, setSpeaking] = useState(false)
   const [ai, setAi] = useState<{ supported: boolean; state: 'idle' | 'loading' | 'writing' | 'done'; pct: number; label: string }>({ supported: false, state: 'idle', pct: 0, label: '' })
@@ -116,6 +117,13 @@ function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [showText, setShowText] = useState(false)
+  const [exporting, setExporting] = useState<'' | 'download' | 'share'>('')
+  const [format, setFormat] = useState<DocFormat>('pdf')
+  const [pendingShare, setPendingShare] = useState<File | null>(null)
+  const [notice, setNotice] = useState('')
+  const [canShare] = useState(canShareAtAll)
+  const [reviewing, setReviewing] = useState(false)
+  const [docText, setDocText] = useState(() => cleanScannedText(rawText))
 
   useEffect(() => { void aiSupported().then((s) => setAi((x) => ({ ...x, supported: s }))) }, [])
 
@@ -178,10 +186,67 @@ function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview
     else { stopSpeaking(); onDone(true) }
   }
 
+  function makeFile() {
+    return buildFile(format, docText, a.title || KIND_LABEL[a.kind])
+  }
+
+  async function downloadDoc() {
+    setError('')
+    setNotice('')
+    setExporting('download')
+    try {
+      downloadFile(await makeFile())
+    } catch (e) {
+      console.error('IntelliScan exportar:', e)
+      setError('No pude crear el archivo. Revisa tu internet e intenta de nuevo.')
+    } finally {
+      setExporting('')
+    }
+  }
+
+  // El navegador solo abre el menú de compartir justo después de un toque. Si preparar el archivo
+  // tardó demasiado, se ofrece un segundo botón con el archivo ya listo; si tampoco se puede, se descarga.
+  async function shareNow(file: File, secondTry: boolean) {
+    try {
+      await navigator.share({ files: [file], title: file.name })
+      setPendingShare(null)
+    } catch (e) {
+      const name = e instanceof Error ? e.name : ''
+      if (name === 'AbortError') { setPendingShare(null); return }
+      if (name === 'NotAllowedError' && !secondTry) { setPendingShare(file); return }
+      setPendingShare(null)
+      downloadFile(file)
+      setNotice('No se pudo abrir el menú de compartir, así que descargué el archivo. Puedes subirlo a Google Drive desde tus descargas.')
+    }
+  }
+
+  async function shareDoc() {
+    setError('')
+    setNotice('')
+    setPendingShare(null)
+    setExporting('share')
+    try {
+      const file = await makeFile()
+      if (canShareFile(file)) {
+        await shareNow(file, false)
+      } else {
+        downloadFile(file)
+        setNotice(format === 'word'
+          ? 'Tu navegador no permite compartir archivos Word, así que lo descargué. Puedes subirlo a Google Drive desde tus descargas, o elegir PDF, que sí se puede compartir.'
+          : 'Tu navegador no permite compartir este archivo, así que lo descargué. Puedes subirlo a Google Drive desde tus descargas.')
+      }
+    } catch (e) {
+      console.error('IntelliScan compartir:', e)
+      setError('No pude crear el archivo. Revisa tu internet e intenta de nuevo.')
+    } finally {
+      setExporting('')
+    }
+  }
+
   const busyAI = ai.state === 'loading' || ai.state === 'writing'
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_1.4fr]">
+    <div className="mx-auto grid max-w-5xl grid-cols-1 gap-5 lg:grid-cols-[1fr_1.4fr]">
       <div className="card rise hidden overflow-hidden lg:block">
         <img src={preview} alt="Foto del papel" className="max-h-[75vh] w-full bg-slate-900 object-contain" />
       </div>
@@ -252,6 +317,53 @@ function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview
             <ChevronDown className={`size-4 transition ${showText ? 'rotate-180' : ''}`} /> Ver el texto que leí (con datos sensibles ocultos)
           </button>
           {showText && <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap rounded-2xl bg-slate-100 p-4 font-sans text-sm text-slate-600">{a.excerpt}</pre>}
+        </div>
+
+        <div className="rounded-3xl bg-slate-50 p-4 ring-1 ring-slate-200">
+          <p className="flex items-center gap-2 text-sm font-bold text-slate-900"><FileDown className="size-4 text-brand-600" /> Convertir el texto a documento</p>
+          {!reviewing ? (
+            <>
+              <p className="mt-1 text-xs text-slate-500">Descarga el texto completo que leí como Word o PDF. Antes podrás revisarlo y corregirlo. El archivo se crea en tu dispositivo.</p>
+              <button className="btn-ghost mt-3 w-full py-2.5 text-sm" onClick={() => { setReviewing(true); preloadExportLibs() }}>
+                <PencilLine className="size-5 text-brand-600" /> Revisar el texto y descargar
+              </button>
+            </>
+          ) : (
+            <>
+              <label htmlFor="doc-text" className="mt-1 block text-xs text-slate-500">Revisa el texto que leí y corrige lo que no coincida con tu papel. Esto es exactamente lo que tendrá el archivo.</label>
+              <textarea id="doc-text" className="field mt-3 min-h-64 resize-y bg-white font-sans text-base leading-relaxed ring-slate-200" rows={12} spellCheck lang="es" value={docText} onChange={(e) => { setDocText(e.target.value); setPendingShare(null) }} />
+              {docText !== cleanScannedText(rawText) && (
+                <button className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800" onClick={() => { setDocText(cleanScannedText(rawText)); setPendingShare(null) }}>
+                  <RotateCcw className="size-3.5" /> Volver al texto original
+                </button>
+              )}
+              <div className="mt-3 flex gap-1 rounded-2xl bg-white p-1 ring-1 ring-slate-200" role="group" aria-label="Formato del archivo">
+                {(['word', 'pdf'] as const).map((f) => (
+                  <button key={f} aria-pressed={format === f} onClick={() => { setFormat(f); setPendingShare(null); setNotice('') }}
+                    className={`inline-flex flex-1 items-center justify-center gap-2 rounded-xl py-2 text-sm font-semibold transition ${format === f ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-200' : 'text-slate-500 hover:text-slate-800'}`}>
+                    <FileText className={`size-4 ${f === 'word' ? 'text-blue-600' : 'text-red-600'}`} /> {f === 'word' ? 'Word' : 'PDF'}
+                  </button>
+                ))}
+              </div>
+              <div className={`mt-3 grid gap-3 ${canShare ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                <button className="btn-ghost py-2.5 text-sm" onClick={() => void downloadDoc()} disabled={!!exporting || !docText.trim()}>
+                  {exporting === 'download' ? <Loader2 className="size-5 animate-spin" /> : <Download className="size-5 text-brand-600" />} Descargar
+                </button>
+                {canShare && (
+                  <button className="btn-ghost py-2.5 text-sm" onClick={() => void shareDoc()} disabled={!!exporting || !docText.trim()}>
+                    {exporting === 'share' ? <Loader2 className="size-5 animate-spin" /> : <Share2 className="size-5 text-brand-600" />} Compartir
+                  </button>
+                )}
+              </div>
+              {canShare && <p className="mt-2 text-xs text-slate-500">Con Compartir lo guardas en Google Drive o lo mandas por WhatsApp o correo.</p>}
+              {pendingShare && (
+                <button className="btn-primary mt-3 w-full py-2.5 text-sm" onClick={() => void shareNow(pendingShare, true)}>
+                  <Share2 className="size-5" /> Archivo listo: toca para compartir
+                </button>
+              )}
+              {notice && <p className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs font-medium text-amber-800" role="status">{notice}</p>}
+            </>
+          )}
         </div>
 
         {error && <p className="rounded-2xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700" role="alert">{error}</p>}

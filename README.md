@@ -21,7 +21,8 @@ Mucha gente no entiende los papeles que le llegan: cuánto hay que pagar, para c
 2. **IntelliScan lee el texto en tu propio celular** con OCR. La foto nunca se sube a internet.
 3. **Reconoce qué tipo de papel es** y saca el monto, la fecha límite y quién lo manda.
 4. **Te lo explica en palabras sencillas** y te lo **lee en voz alta**. Si tu dispositivo lo permite, una **IA generativa que corre en tu navegador** redacta una explicación más natural.
-5. **Lo acomoda solo:** en **Pendientes** (lo que hay que pagar o hacer, con días restantes), en **Gastos** (resumen del mes por categoría) y en **Historial** (con búsqueda).
+5. **Lo convierte a documento:** revisas y corriges el texto que leyó y lo descargas como **Word (.docx)** o **PDF**, listo para editar o imprimir, o lo **compartes** desde el menú del celular para guardarlo en Google Drive o mandarlo por WhatsApp o correo. El archivo se crea en tu dispositivo, sin servidores.
+6. **Lo acomoda solo:** en **Pendientes** (lo que hay que pagar o hacer, con días restantes), en **Gastos** (resumen del mes por categoría) y en **Historial** (con búsqueda).
 
 ## Uso de AWS
 
