@@ -12,6 +12,7 @@ export interface Analysis {
   amount: number | null
   dueDate: string | null // AAAA-MM-DD
   docDate: string | null
+  eventDate?: string | null // fecha de un evento (festival, junta), distinta a la fecha límite
   category: string | null
   summary: string
   actions: string[]
@@ -349,7 +350,7 @@ export function analyzeText(raw: string): Analysis {
   const { title, summary, actions } = explain(kind, { issuer, amount, dueDate, docDate }, n, lines, eventDate)
   const status: Status = kind === 'ticket' ? 'info' : dueDate || amount ? 'pendiente' : 'info'
   return {
-    kind, title, issuer, amount, dueDate, docDate,
+    kind, title, issuer, amount, dueDate, docDate, eventDate,
     category: spendingCategory(n, kind),
     summary, actions, status,
     excerpt: lines.join('\n').slice(0, 3000),

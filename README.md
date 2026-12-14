@@ -6,7 +6,7 @@ IntelliScan es una app web, pensada primero para el celular, que lee recibos de 
 
 > Proyecto para el **Hackathon AWS desde Cero** de Código Facilito (diciembre de 2026).
 
-- **Demo en línea:** _(se agrega el enlace de producción al desplegar)_
+- **Demo en línea:** https://intelliscan.amplify.app (crea una cuenta con tu correo; prueba con los papeles de ejemplo)
 - **Video:** _(se agrega el enlace al subirlo)_
 
 ---
@@ -115,6 +115,6 @@ public/ejemplos/     Papeles de ejemplo (empresas ficticias) para probar sin un 
 
 ## Tecnologías
 
-React 19, TypeScript, Vite, Tailwind CSS 4, Tesseract.js, WebLLM (modelos Qwen 2.5 de Hugging Face), AWS Amplify Gen 3.
+React 19, TypeScript, Vite, Tailwind CSS 4, Tesseract.js, WebLLM (modelo Qwen2.5-1.5B-Instruct de Hugging Face), AWS Amplify Gen 3.
 
 Los papeles de ejemplo usan empresas, escuelas y personas ficticias.

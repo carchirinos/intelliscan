@@ -129,10 +129,17 @@ function ResultEditor({ initial, preview, onDone }: { initial: Analysis; preview
       setAi((x) => ({ ...x, state: 'loading', pct: 0, label: 'Preparando la IA…' }))
       await loadEngine((pct, label) => setAi((x) => ({ ...x, pct, label })))
       setAi((x) => ({ ...x, state: 'writing' }))
+      const original = a.summary
       const text = await explainWithAI(a, (t) => setA((prev) => ({ ...prev, summary: t })))
-      setA((prev) => ({ ...prev, summary: text || prev.summary }))
-      setAiUsed(true)
-      setAi((x) => ({ ...x, state: 'done' }))
+      if (text) {
+        setA((prev) => ({ ...prev, summary: text }))
+        setAiUsed(true)
+        setAi((x) => ({ ...x, state: 'done' }))
+      } else {
+        setA((prev) => ({ ...prev, summary: original }))
+        setAi((x) => ({ ...x, state: 'idle' }))
+        setError('La IA no logró mejorar esta explicación sin cambiar datos, así que dejamos la original, que es exacta.')
+      }
     } catch (e) {
       console.error('IntelliScan IA:', e)
       setAi((x) => ({ ...x, state: 'idle' }))

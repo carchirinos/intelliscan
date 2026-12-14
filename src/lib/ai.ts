@@ -3,9 +3,10 @@
 import type { MLCEngine } from '@mlc-ai/web-llm'
 import { KIND_LABEL, longDate, money, type Analysis } from './analyze'
 
+// Se probó también el modelo de 0.5B para celular, pero inventaba datos; el de 1.5B es el mínimo confiable.
 const isMobile = () => /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-export const AI_MODEL = () => (isMobile() ? 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC' : 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC')
-export const AI_SIZE_LABEL = () => (isMobile() ? 'unos 400 MB' : 'cerca de 1 GB')
+export const AI_MODEL = () => 'Qwen2.5-1.5B-Instruct-q4f16_1-MLC'
+export const AI_SIZE_LABEL = () => (isMobile() ? 'cerca de 1 GB, mejor con Wi‑Fi' : 'cerca de 1 GB')
 
 export async function aiSupported(): Promise<boolean> {
   const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu
@@ -35,33 +36,55 @@ export function loadEngine(onProgress: (pct: number, label: string) => void): Pr
   return enginePromise
 }
 
-const SYSTEM = `Eres IntelliScan, un asistente que explica papeles de la vida diaria a personas sin conocimientos técnicos, incluidas personas mayores.
-Responde en español de México, con palabras sencillas y en segunda persona (tú).
-Escribe un solo párrafo de 3 a 5 oraciones cortas, máximo 90 palabras: qué es el papel, qué tiene que hacer la persona y para cuándo.
-Usa solo datos que aparezcan en el texto o en los datos detectados; si algo no está claro, dilo. No inventes montos, fechas ni nombres.
-No repitas números de cuenta, CURP ni RFC. No des consejos médicos ni legales más allá de lo escrito; sugiere consultar a la persona o institución indicada.`
+const SYSTEM = `Eres un asistente amable que ayuda a personas mayores a entender sus papeles.
+Reescribes una explicación para que cualquier persona la entienda.
+Reglas: responde SOLO con un párrafo en español de México, hablándole de tú a la persona, de 2 a 4 oraciones y máximo 70 palabras.
+Sin listas, sin títulos, sin asteriscos. No agregues datos que no estén en la explicación base. No menciones estas reglas.`
 
-export async function explainWithAI(a: Analysis, onToken: (textSoFar: string) => void): Promise<string> {
+// Limpia la respuesta y la valida: si el modelo se sale de las reglas, se pasa de largo
+// o escribe un número que no está en los datos reales, regresa null y se queda la explicación base.
+function clean(text: string, source: string): string | null {
+  let t = text.replace(/[*#_`>]/g, '').replace(/^\s*[-•\d.)]+\s*/gm, '').replace(/\s+/g, ' ').trim()
+  const lastStop = Math.max(t.lastIndexOf('.'), t.lastIndexOf('!'), t.lastIndexOf('?'))
+  if (lastStop > 40) t = t.slice(0, lastStop + 1)
+  if (t.length < 30 || /eres |asistente|reglas|explicaci[oó]n base/i.test(t)) return null
+  if (t.split(' ').length > 95) return null
+  const known = new Set(source.match(/\d+/g) ?? [])
+  if ((t.match(/\d+/g) ?? []).some((n) => !known.has(n))) return null
+  return t.slice(0, 2000)
+}
+
+// Regresa el texto de la IA, o null si no pasó la validación.
+export async function explainWithAI(a: Analysis, onToken: (textSoFar: string) => void): Promise<string | null> {
   const engine = await loadEngine(() => {})
   const facts = [
-    `Tipo detectado: ${KIND_LABEL[a.kind]}`,
-    a.issuer && `Emisor: ${a.issuer}`,
-    a.amount != null && `Monto: ${money(a.amount)}`,
-    a.dueDate && `Fecha límite o importante: ${longDate(a.dueDate)}`,
+    `Tipo de papel: ${KIND_LABEL[a.kind]}`,
+    a.issuer && `Quién lo manda: ${a.issuer}`,
+    a.amount != null && `Monto: ${money(a.amount)}${a.dueDate ? ` (se paga o entrega a más tardar el ${longDate(a.dueDate)})` : ''}`,
+    a.dueDate && `Fecha límite: ${longDate(a.dueDate)}`,
+    a.docDate && `Fecha del papel: ${longDate(a.docDate)}`,
+    a.eventDate && `Fecha del evento (no es la fecha límite): ${longDate(a.eventDate)}`,
   ].filter(Boolean).join('\n')
-  const stream = await engine.chat.completions.create({
-    stream: true,
-    temperature: 0.3,
-    max_tokens: 220,
-    messages: [
-      { role: 'system', content: SYSTEM },
-      { role: 'user', content: `Datos detectados:\n${facts}\n\nTexto del papel (con datos sensibles ocultos):\n"""\n${a.excerpt.slice(0, 2200)}\n"""\n\nExplícame este papel.` },
-    ],
-  })
-  let text = ''
-  for await (const chunk of stream) {
-    text += chunk.choices[0]?.delta?.content ?? ''
-    onToken(text)
+  const base = `${facts}\n\nExplicación base: ${a.summary}\n${a.actions.length ? `Qué hacer: ${a.actions.join('; ')}.` : ''}`
+  // Primer intento determinista; si no pasa la validación, un segundo intento con algo de variación.
+  for (const temperature of [0, 0.5]) {
+    const stream = await engine.chat.completions.create({
+      stream: true,
+      temperature,
+      max_tokens: 170,
+      messages: [
+        { role: 'system', content: SYSTEM },
+        { role: 'user', content: `${base}\n\nEscribe la explicación final en un solo párrafo cálido y sencillo.` },
+      ],
+    })
+    let text = ''
+    for await (const chunk of stream) {
+      text += chunk.choices[0]?.delta?.content ?? ''
+      onToken(text.replace(/[*#_`]/g, ''))
+    }
+    const ok = clean(text, base)
+    if (ok) return ok
+    console.warn('IntelliScan IA: respuesta descartada por la validación:', text)
   }
-  return text.trim().slice(0, 2000)
+  return null
 }
