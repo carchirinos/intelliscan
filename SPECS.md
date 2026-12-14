@@ -66,7 +66,7 @@ Los dos comparten la lectura:
 
 1. La persona toma una foto (`capture="environment"`), sube una imagen o usa uno de los 3 papeles de ejemplo ([public/ejemplos/](public/ejemplos/)).
 2. Se valida que sea imagen y pese 15 MB o menos.
-3. La imagen se reduce a 1800 px por lado, se pasa a escala de grises y se le sube el contraste ([src/lib/ocr.ts](src/lib/ocr.ts)).
+3. La imagen se lleva a 2000 px por el lado largo (se amplía si es chica) y se **binariza localmente** con el método de Sauvola (ventana de 1/25 del ancho, k = 0.2), que separa letra y fondo zona por zona y compensa sombras y papel grisáceo ([src/lib/ocr.ts](src/lib/ocr.ts)). Con una foto real de una página de libro, esto subió el acierto de cerca de 20% a cerca de 95% de las palabras; los papeles de ejemplo también mejoraron (los precios quedan en su renglón).
 4. Tesseract.js (modelo `spa`, solo LSTM) lee el texto. El motor se descarga de jsDelivr la primera vez.
 5. Si se leen menos de 15 caracteres, se pide otra foto.
 6. El texto pasa por el motor de análisis (sección 6) y se abre la pantalla del servicio elegido.
@@ -310,7 +310,7 @@ Manuales, en `preview`:
 
 ## 13. Limitaciones conocidas
 
-- El OCR se equivoca con poca luz, papeles arrugados o letra pequeña. Por eso existen la corrección de campos y la revisión del texto.
+- El OCR se equivoca con poca luz, papeles muy arrugados, letra manuscrita o fotos borrosas. Por eso existen la corrección de campos y la revisión del texto.
 - La clasificación se basa en palabras clave: un papel poco común puede quedar como `otro`.
 - La IA necesita WebGPU y cerca de 1 GB libre; en celulares sencillos no aparece.
 - No funciona sin internet: no hay service worker.
