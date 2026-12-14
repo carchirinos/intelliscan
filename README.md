@@ -21,22 +21,43 @@ Mucha gente no entiende los papeles que le llegan: cuánto hay que pagar, para c
 2. **IntelliScan lee el texto en tu propio celular** con OCR. La foto nunca se sube a internet.
 3. **Reconoce qué tipo de papel es** y saca el monto, la fecha límite y quién lo manda.
 4. **Te lo explica en palabras sencillas** y te lo **lee en voz alta**. Si tu dispositivo lo permite, una **IA generativa que corre en tu navegador** redacta una explicación más natural.
-5. **Lo convierte a documento:** revisas y corriges el texto que leyó y lo descargas como **Word (.docx)** o **PDF**, listo para editar o imprimir, o lo **compartes** desde el menú del celular para guardarlo en Google Drive o mandarlo por WhatsApp o correo. El archivo se crea en tu dispositivo, sin servidores.
+5. **Digitaliza cualquier documento** (servicio propio en la pantalla de inicio): revisas y corriges el texto que leyó y lo descargas como **Word (.docx)** o **PDF**, listo para editar o imprimir, o lo **compartes** desde el menú del celular para guardarlo en Google Drive o mandarlo por WhatsApp o correo. El archivo se crea en tu dispositivo, sin servidores.
 6. **Lo acomoda solo:** en **Pendientes** (lo que hay que pagar o hacer, con días restantes), en **Gastos** (resumen del mes por categoría) y en **Historial** (con búsqueda).
 
 ## Uso de AWS
 
-Toda la app vive en **AWS Amplify Gen 3**:
+Toda la app vive en **AWS Amplify Gen 3**. Es el único servicio que configuramos directamente: Amplify crea y administra por nosotros otros cinco servicios de AWS. En total, IntelliScan usa **6 servicios de AWS**:
 
-| Servicio | Qué hace en IntelliScan |
+| # | Servicio de AWS | Qué hace en IntelliScan |
+|---|---|---|
+| 1 | **AWS Amplify Gen 3** | La plataforma de la app: hosting, login, base de datos, API, migraciones y entornos (detalle abajo). |
+| 2 | **Amazon CloudFront** | Entrega la página con HTTPS desde la ubicación de AWS más cercana a cada persona, con caché. |
+| 3 | **Amazon Aurora PostgreSQL** | La base de datos administrada donde se guardan documentos, pendientes y gastos. |
+| 4 | **AWS WAF** | Firewall con las reglas administradas de AWS, activo por defecto, que bloquea ataques web comunes. |
+| 5 | **AWS IAM** | Un rol de permisos por entorno (`preview` y `production`) para que Amplify despliegue la app. |
+| 6 | **Amazon CloudWatch Logs** | Registros de compilación, de acceso y de base de datos para revisar errores. |
+
+Funciones de **Amplify Gen 3** que usa la app:
+
+| Función de Amplify Gen 3 | Qué hace en IntelliScan |
 |---|---|
-| **Amplify Hosting** | Publica la app con HTTPS, desde la red global de AWS. |
-| **Amplify Gen 3: autenticación** | Registro e inicio de sesión con correo y contraseña. Sin sesión no se ve nada de la app. |
-| **Amplify Gen 3: PostgreSQL administrado** | Guarda documentos, pendientes y gastos. |
-| **Amplify Gen 3: API de datos con seguridad por fila (RLS)** | Cada persona solo puede leer, crear, cambiar o borrar **sus propios** documentos. Lo hace cumplir la base de datos, no el navegador. |
-| **Amplify Gen 3: migraciones** | El esquema de la base de datos está versionado en [`migrations/`](migrations/). |
-| **Firewall administrado (AWS WAF)** | Amplify lo activa por defecto para bloquear ataques comunes. |
-| **Entornos `preview` y `production`** | Se prueba en preview antes de publicar en producción. |
+| **Hosting** | Publica la app con HTTPS (sobre CloudFront y WAF). |
+| **Autenticación** | Registro e inicio de sesión con correo y contraseña. Sin sesión no se ve nada de la app. |
+| **PostgreSQL administrado** | Guarda documentos, pendientes y gastos (sobre Aurora PostgreSQL). |
+| **API de datos con seguridad por fila (RLS)** | Cada persona solo puede leer, crear, cambiar o borrar **sus propios** documentos. Lo hace cumplir la base de datos, no el navegador. |
+| **Migraciones y entornos** | El esquema está versionado en [`migrations/`](migrations/). Cada cambio se prueba en `preview` antes de publicarse en `production`, y cada entorno tiene su propia base de datos. |
+
+### Inteligencia artificial
+
+La IA corre **en el dispositivo de la persona**, no en la nube: es gratis para cada foto y la foto nunca sale del celular.
+
+| IA | Qué hace |
+|---|---|
+| **Tesseract.js** (red neuronal LSTM en WebAssembly) | Lee el texto de la foto (OCR). |
+| **Qwen2.5-1.5B-Instruct** (modelo abierto de Hugging Face) con **WebLLM** y WebGPU | IA generativa opcional: reescribe la explicación en palabras más naturales. Si cambia un número o se sale de las reglas, se descarta y se queda la explicación original, que es exacta. |
+| **Voz del dispositivo** (Web Speech API) | Lee la explicación en voz alta. |
+
+No usamos servicios de IA de AWS porque en el plan gratuito de la cuenta no están disponibles: Amazon Bedrock tiene cuota 0, Amazon Textract y Amazon Comprehend están bloqueados por la política de la cuenta, y las voces neuronales de Amazon Polly no se ofrecen en `us-east-2`. Correr la IA en el navegador resolvió las tres cosas a costo cero.
 
 ### Arquitectura
 
@@ -47,11 +68,13 @@ flowchart LR
     O --> R[Motor de reglas en español<br/>tipo, monto, fechas,<br/>oculta CURP, RFC y cuentas]
     R --> L[IA generativa opcional<br/>Qwen 2.5 con WebGPU]
     R --> V[Voz del navegador]
+    R --> X[Word o PDF<br/>descargar o compartir a Drive]
   end
   subgraph AWS["☁️ AWS Amplify Gen 3 (us-east-2)"]
-    H[Amplify Hosting<br/>HTTPS + WAF administrado]
+    H[Amplify Hosting<br/>CloudFront + AWS WAF]
     A[Autenticación]
-    D[(PostgreSQL administrado<br/>con seguridad por fila)]
+    D[(Aurora PostgreSQL<br/>con seguridad por fila)]
+    W[IAM: rol por entorno<br/>CloudWatch Logs]
   end
   H -- página web --> Dispositivo
   R -- solo el resumen confirmado,<br/>con datos sensibles ocultos --> A
@@ -118,6 +141,6 @@ public/ejemplos/     Papeles de ejemplo (empresas ficticias) para probar sin un 
 
 ## Tecnologías
 
-React 19, TypeScript, Vite, Tailwind CSS 4, Tesseract.js, WebLLM (modelo Qwen2.5-1.5B-Instruct de Hugging Face), AWS Amplify Gen 3.
+React 19, TypeScript, Vite, Tailwind CSS 4, Tesseract.js, WebLLM (modelo Qwen2.5-1.5B-Instruct de Hugging Face), docx y jsPDF, AWS Amplify Gen 3.
 
 Los papeles de ejemplo usan empresas, escuelas y personas ficticias.

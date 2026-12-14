@@ -14,7 +14,7 @@ IntelliScan es una app web, pensada primero para el celular, que lee papeles cot
 2. saca el monto, la fecha límite y quién lo manda,
 3. lo explica en español sencillo y lo lee en voz alta,
 4. lo acomoda en **Pendientes**, **Gastos** e **Historial**,
-5. convierte el texto leído en un documento **Word o PDF** que se puede descargar o compartir.
+5. **digitaliza** cualquier documento: convierte el texto leído en un **Word o PDF** que se puede corregir, descargar o compartir.
 
 **Usuario principal:** personas que batallan para entender papeles, sobre todo adultos mayores en México. Esto define el tono: textos cortos, de tú, sin tecnicismos, letra grande y botones claros.
 
@@ -57,40 +57,53 @@ Por eso el OCR, la IA generativa y la voz corren en el dispositivo. Si en el fut
 
 ### 3.2 Escanear
 
+La pantalla de inicio (pestaña Escanear) ofrece **dos servicios**, que se eligen con dos tarjetas antes de tomar la foto:
+
+- **Entender un papel** (por defecto): explicación, datos y guardado (sección 3.3).
+- **Digitalizar a Word o PDF**: el texto leído, listo para corregir y convertir (sección 3.4).
+
+Los dos comparten la lectura:
+
 1. La persona toma una foto (`capture="environment"`), sube una imagen o usa uno de los 3 papeles de ejemplo ([public/ejemplos/](public/ejemplos/)).
 2. Se valida que sea imagen y pese 15 MB o menos.
 3. La imagen se reduce a 1800 px por lado, se pasa a escala de grises y se le sube el contraste ([src/lib/ocr.ts](src/lib/ocr.ts)).
 4. Tesseract.js (modelo `spa`, solo LSTM) lee el texto. El motor se descarga de jsDelivr la primera vez.
 5. Si se leen menos de 15 caracteres, se pide otra foto.
-6. El texto pasa por el motor de análisis (sección 5) y se muestra la pantalla de resultado.
+6. El texto pasa por el motor de análisis (sección 6) y se abre la pantalla del servicio elegido.
 
-### 3.3 Pantalla de resultado
+### 3.3 Entender un papel (pantalla de resultado)
 
 - **Explicación** en español sencillo, con la lista de "qué hacer" y el botón **Escuchar**: la voz del propio dispositivo, en `es-MX` si existe ([src/lib/speech.ts](src/lib/speech.ts)).
-- **Explicar con IA en mi dispositivo** (opcional): solo aparece si el navegador tiene WebGPU (sección 6).
+- **Explicar con IA en mi dispositivo** (opcional): solo aparece si el navegador tiene WebGPU (sección 8).
 - **Revisa y corrige:** tipo, título, monto y fecha. Al cambiarlos, la explicación se vuelve a armar con `rebuildSummary()`, salvo que ya la haya escrito la IA.
 - **Ver el texto que leí:** el texto con datos sensibles ocultos.
-- **Convertir el texto a documento** (sección 7).
+- **Convertir el texto a documento** (sección 7), cerrado hasta que la persona lo abre.
 - **Guardar:** inserta el documento en la base de datos y lleva a Historial. **Escanear otro** descarta el resultado.
 
-### 3.4 Pendientes
+### 3.4 Digitalizar a Word o PDF
+
+- Muestra la foto (en computadora), el título detectado y, ya abierto, el cuadro para **revisar y corregir el texto**, con formato Word o PDF y los botones **Descargar** y **Compartir** (sección 7).
+- **¿Qué es este documento? Ver descripción** (opcional): muestra la explicación del motor de reglas, con **Escuchar** y el botón de **IA en el dispositivo** para reescribirla.
+- No guarda nada en la base de datos. **Digitalizar otro** regresa al inicio con este servicio elegido.
+
+### 3.5 Pendientes
 
 - Muestra los documentos con `status = 'pendiente'`, ordenados por fecha límite (los que no tienen fecha van al final), y el total por pagar.
 - Cada documento tiene una etiqueta con los días que faltan, y los botones **Ya lo hice**, **Escuchar** y **Borrar**.
 - Abajo aparecen los últimos 10 documentos con estado `hecho`.
 
-### 3.5 Gastos
+### 3.6 Gastos
 
 - Resumen mensual, con botones para ir a meses anteriores.
 - Cuenta un documento como gasto si tiene monto **y** además es ticket, es recibo de servicio o ya está marcado como `hecho`.
 - El mes se toma de `doc_date`; si no tiene, de `created_at`.
 - Muestra el total del mes y barras por categoría.
 
-### 3.6 Historial
+### 3.7 Historial
 
 - Todos los documentos, con búsqueda sin acentos sobre título, emisor y explicación, y un filtro por tipo.
 
-### 3.7 App instalable
+### 3.8 App instalable
 
 - [public/manifest.webmanifest](public/manifest.webmanifest) permite agregarla a la pantalla de inicio del celular (modo `standalone`). No tiene service worker: no funciona sin internet.
 
@@ -110,6 +123,8 @@ Cámara o imagen                                 Amplify Hosting (HTTPS + firewa
   → Word o PDF (docx, jsPDF)
   ── solo el resumen confirmado ──────────────→ API de datos (PostgREST) con la sesión
 ```
+
+Servicios de AWS: solo se configura **AWS Amplify Gen 3**, que crea y administra por debajo **Amazon CloudFront** (entrega del sitio), **Amazon Aurora PostgreSQL** (base de datos), **AWS WAF** (firewall administrado), **AWS IAM** (un rol por entorno) y **Amazon CloudWatch Logs** (registros de compilación, acceso y base de datos).
 
 Orígenes externos que usa el navegador (todos permitidos en la Content-Security-Policy):
 
@@ -137,7 +152,9 @@ src/
   index.css               Tailwind y utilidades propias (btn, btn-primary, btn-ghost, field, card…)
   components/
     AuthScreen.tsx        Registro e inicio de sesión
-    ScanView.tsx          Escanear y pantalla de resultado (ResultEditor)
+    ScanView.tsx          Inicio con los dos servicios, lectura, Entender (ResultEditor) y Digitalizar (DigitizeView)
+    ExportPanel.tsx       Revisar el texto y convertirlo a Word o PDF (descargar o compartir)
+    Explanation.tsx       Explicación con voz y la IA en el dispositivo (useAIExplain), compartida por los dos servicios
     DocViews.tsx          Pendientes, Gastos, Historial y la tarjeta de cada documento
     Backdrop.tsx          Encabezado animado y fondos
     ui.tsx                Logo, íconos y colores por tipo, barra de progreso, estados vacíos
@@ -178,7 +195,7 @@ Corre completo en el dispositivo. El punto de entrada es `analyzeText(raw)`:
 
 ## 7. Convertir a documento ([src/lib/exportDoc.ts](src/lib/exportDoc.ts))
 
-- Está en la pantalla de resultado. El botón **Revisar el texto y descargar** abre un cuadro editable con el texto leído (limpio de espacios sobrantes). **El archivo lleva exactamente lo que diga ese cuadro**, y "Volver al texto original" deshace las correcciones.
+- Es el componente `ExportPanel` ([src/components/ExportPanel.tsx](src/components/ExportPanel.tsx)). En **Digitalizar** aparece abierto; en **Entender un papel**, el botón **Revisar el texto y descargar** abre un cuadro editable con el texto leído (limpio de espacios sobrantes). **El archivo lleva exactamente lo que diga ese cuadro**, y "Volver al texto original" deshace las correcciones.
 - **Formato:** Word (`.docx`, Calibri 12) o PDF (tamaño carta, Helvetica 12, varias páginas si hace falta). El archivo lleva solo el texto, sin la explicación ni la IA.
 - **Descargar** guarda el archivo. **Compartir** abre el menú del sistema (Web Share API) para mandarlo a Google Drive, WhatsApp o correo. El botón solo aparece si el navegador tiene ese menú.
 - **Casos especiales de Compartir:**
@@ -283,7 +300,8 @@ Manuales, en `preview`:
 - [ ] Crear cuenta, iniciar y cerrar sesión.
 - [ ] Escanear los 3 papeles de ejemplo: tipo, monto y fecha correctos.
 - [ ] Escuchar, explicar con IA (en un navegador con WebGPU) y guardar.
-- [ ] Revisar el texto, corregirlo y descargar o compartir en Word y PDF.
+- [ ] Digitalizar: elegir el servicio en inicio, corregir el texto, ver la descripción y descargar o compartir en Word y PDF.
+- [ ] Entender un papel: revisar el texto y descargarlo también desde ahí.
 - [ ] Pendientes (Ya lo hice), Gastos (mes correcto) e Historial (búsqueda y filtro).
 - [ ] En el celular, o con la ventana a 390 px: nada se sale de la pantalla.
 - [ ] Consola del navegador sin errores de Content-Security-Policy.

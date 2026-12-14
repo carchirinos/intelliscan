@@ -53,7 +53,7 @@ export function HeroBanner({ name, pending }: { name: string; pending: number })
           <span className="shimmer-text bg-gradient-to-r from-amber-200 via-pink-200 to-amber-200 bg-clip-text text-transparent">en segundos</span>
         </h1>
         <p className="mt-2 max-w-lg text-indigo-100/90">
-          {pending > 0 ? `Tienes ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} por atender. ` : ''}Escanea un recibo, ticket, aviso o carta y te digo qué hacer.
+          {pending > 0 ? `Tienes ${pending} ${pending === 1 ? 'pendiente' : 'pendientes'} por atender. ` : ''}Escanea un recibo, ticket, aviso o carta y te digo qué hacer, o digitaliza cualquier documento a Word o PDF.
         </p>
       </div>
     </section>
